@@ -1,123 +1,166 @@
+let currentInput = '';
+let currentOperator = '';
+let previousInput = '';
+let calculationDone = false;
+let lastExpression = '';
+
 const display = document.getElementById('display');
-const OPERATORS = ['+', '-', '*', '/'];
+const expressionDisplay = document.getElementById('expression');
 
-// Append a digit, decimal point, or operator to the display
-function appendToDisplay(value) {
-  if (!value) return;
+const OPERATOR_SYMBOLS = {
+    '+': '+',
+    '-': '−',
+    '*': '×',
+    '/': '÷',
+    '%': '%'
+};
 
-  if (display.value === 'Error') {
-    display.value = '';
-  }
+function updateDisplay() {
+    display.textContent = currentInput || '0';
+    if (!expressionDisplay) return;
 
-  const current = display.value;
-  const lastChar = current.slice(-1);
-
-  if (OPERATORS.includes(value)) {
-    if (current === '') {
-      if (value === '-') {
-        display.value = '-';
-      }
-      return;
+    if (previousInput && currentOperator) {
+        const symbol = OPERATOR_SYMBOLS[currentOperator] || currentOperator;
+        expressionDisplay.textContent = `${previousInput} ${symbol}`;
+    } else {
+        expressionDisplay.textContent = lastExpression;
     }
-    if (OPERATORS.includes(lastChar)) {
-      if (current.length === 1 && lastChar === '-') return;
-      display.value = current.slice(0, -1) + value;
-      return;
-    }
-  }
-
-  if (value === '.') {
-    const lastSegment = current.split(/[+\-*/]/).pop();
-    if (lastSegment.includes('.')) return;
-    if (lastSegment === '') {
-      display.value += '0.';
-      return;
-    }
-  }
-
-  display.value += value;
 }
 
-// Clear the display
+function appendNumber(number) {
+    if (calculationDone || currentInput === 'Error') {
+        currentInput = number;
+        calculationDone = false;
+        lastExpression = '';
+    } else {
+        currentInput = currentInput === '0' ? number : currentInput + number;
+    }
+    updateDisplay();
+}
+
+function appendDecimal(decimal) {
+    if (calculationDone || currentInput === 'Error') {
+        currentInput = '0' + decimal;
+        calculationDone = false;
+        lastExpression = '';
+    } else if (!currentInput.includes(decimal)) {
+        currentInput = currentInput === '' ? '0' + decimal : currentInput + decimal;
+    }
+    updateDisplay();
+}
+
+function appendOperator(operator) {
+    if (currentInput === 'Error') {
+        clearDisplay();
+        return;
+    }
+
+    lastExpression = '';
+    if (currentInput !== '') {
+        if (previousInput !== '') {
+            calculate();
+            if (currentInput === 'Error') return;
+        }
+        previousInput = currentInput;
+        currentOperator = operator;
+        currentInput = '';
+        calculationDone = false;
+        updateDisplay();
+    } else if (previousInput !== '') {
+        currentOperator = operator;
+        updateDisplay();
+    }
+}
+
+function calculate() {
+    if (previousInput === '' || currentInput === '') return;
+
+    const prev = parseFloat(previousInput);
+    const current = parseFloat(currentInput);
+    const symbol = OPERATOR_SYMBOLS[currentOperator] || currentOperator;
+
+    if (Number.isNaN(prev) || Number.isNaN(current)) {
+        currentInput = 'Error';
+        previousInput = '';
+        currentOperator = '';
+        lastExpression = '';
+        calculationDone = true;
+        updateDisplay();
+        return;
+    }
+
+    let result;
+    switch (currentOperator) {
+        case '+':
+            result = prev + current;
+            break;
+        case '-':
+            result = prev - current;
+            break;
+        case '*':
+            result = prev * current;
+            break;
+        case '/':
+            result = current === 0 ? 'Error' : prev / current;
+            break;
+        case '%':
+            result = current === 0 ? 'Error' : prev % current;
+            break;
+        default:
+            return;
+    }
+
+    if (typeof result === 'number') {
+        if (!Number.isFinite(result)) {
+            result = 'Error';
+        } else {
+            result = Math.round(result * 100000000) / 100000000;
+        }
+    }
+
+    lastExpression = result === 'Error' ? '' : `${previousInput} ${symbol} ${currentInput} =`;
+    currentInput = result.toString();
+    previousInput = '';
+    currentOperator = '';
+    calculationDone = true;
+    updateDisplay();
+}
+
 function clearDisplay() {
-  display.value = '';
+    currentInput = '';
+    previousInput = '';
+    currentOperator = '';
+    calculationDone = false;
+    lastExpression = '';
+    updateDisplay();
 }
 
-// Delete the last character
-function deleteLast() {
-  if (display.value === 'Error') {
-    display.value = '';
-    return;
-  }
-  display.value = display.value.slice(0, -1);
-}
-
-// Safely evaluate a basic arithmetic expression (+, -, *, /)
-function evaluateExpression(expr) {
-  const tokens = [];
-  let i = 0;
-
-  while (i < expr.length) {
-    const ch = expr[i];
-    if ((ch >= '0' && ch <= '9') || ch === '.' || (ch === '-' && (i === 0 || OPERATORS.includes(expr[i - 1])))) {
-      let numStr = ch;
-      i++;
-      while (i < expr.length && ((expr[i] >= '0' && expr[i] <= '9') || expr[i] === '.')) {
-        numStr += expr[i];
-        i++;
-      }
-      const num = Number(numStr);
-      if (numStr === '' || numStr === '-' || numStr === '.' || numStr === '-.' || Number.isNaN(num)) {
-        throw new Error('Invalid number');
-      }
-      tokens.push(num);
-    } else if (OPERATORS.includes(ch)) {
-      tokens.push(ch);
-      i++;
+function deleteLastChar() {
+    if (calculationDone || currentInput === 'Error') {
+        clearDisplay();
     } else {
-      throw new Error('Invalid character');
+        currentInput = currentInput.slice(0, -1);
+        updateDisplay();
     }
-  }
-
-  if (tokens.length === 0 || typeof tokens[tokens.length - 1] !== 'number') {
-    throw new Error('Incomplete expression');
-  }
-
-  // First pass: * and /
-  const highPrec = [tokens[0]];
-  for (let j = 1; j < tokens.length; j += 2) {
-    const op = tokens[j];
-    const right = tokens[j + 1];
-    if (op === '*') {
-      highPrec[highPrec.length - 1] *= right;
-    } else if (op === '/') {
-      if (right === 0) throw new Error('Division by zero');
-      highPrec[highPrec.length - 1] /= right;
-    } else {
-      highPrec.push(op, right);
-    }
-  }
-
-  // Second pass: + and -
-  let result = highPrec[0];
-  for (let j = 1; j < highPrec.length; j += 2) {
-    const op = highPrec[j];
-    const right = highPrec[j + 1];
-    result = op === '+' ? result + right : result - right;
-  }
-
-  if (!Number.isFinite(result)) throw new Error('Invalid result');
-  return Math.round(result * 1e10) / 1e10;
 }
 
-// Calculate and display the result
-function calculateResult() {
-  const expr = display.value.trim();
-  if (!expr || expr === 'Error') return;
-
-  try {
-    display.value = String(evaluateExpression(expr));
-  } catch {
-    display.value = 'Error';
-  }
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', (event) => {
+        const { key } = event;
+        if (key >= '0' && key <= '9') {
+            appendNumber(key);
+        } else if (key === '.') {
+            appendDecimal('.');
+        } else if (['+', '-', '*', '/', '%'].includes(key)) {
+            event.preventDefault();
+            appendOperator(key);
+        } else if (key === 'Enter' || key === '=') {
+            event.preventDefault();
+            calculate();
+        } else if (key === 'Backspace') {
+            deleteLastChar();
+        } else if (key === 'Escape' || key.toLowerCase() === 'c') {
+            clearDisplay();
+        }
+    });
 }
